@@ -7,12 +7,16 @@ import 'screens/analytics_screen.dart';
 import 'screens/backup_screen.dart';
 import 'screens/focus_screen.dart';
 import 'screens/home_screen.dart';
+import 'screens/notes_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/tasks_screen.dart';
+import 'models/section_appearance.dart';
 import 'services/focus_controller.dart';
+import 'services/notes_controller.dart';
 import 'services/task_controller.dart';
 import 'theme/app_theme.dart';
 import 'widgets/brand_splash.dart';
+import 'widgets/section_background.dart';
 import 'widgets/task_form.dart';
 
 void main() {
@@ -21,10 +25,16 @@ void main() {
 }
 
 class MyTasksApp extends StatefulWidget {
-  const MyTasksApp({super.key, this.controller, this.focusController});
+  const MyTasksApp({
+    super.key,
+    this.controller,
+    this.focusController,
+    this.notesController,
+  });
 
   final TaskController? controller;
   final FocusController? focusController;
+  final NotesController? notesController;
 
   @override
   State<MyTasksApp> createState() => _MyTasksAppState();
@@ -33,6 +43,7 @@ class MyTasksApp extends StatefulWidget {
 class _MyTasksAppState extends State<MyTasksApp> with WidgetsBindingObserver {
   late final TaskController _controller;
   late final FocusController _focusController;
+  late final NotesController _notesController;
   bool _showBrandSplash = true;
   bool _startupFailed = false;
 
@@ -44,6 +55,7 @@ class _MyTasksAppState extends State<MyTasksApp> with WidgetsBindingObserver {
     _focusController =
         widget.focusController ??
         FocusController(reminderService: _controller.reminderService);
+    _notesController = widget.notesController ?? NotesController();
     _initialize();
   }
 
@@ -51,6 +63,7 @@ class _MyTasksAppState extends State<MyTasksApp> with WidgetsBindingObserver {
     try {
       if (!_controller.isLoaded) await _controller.load();
       await _focusController.load();
+      if (!_notesController.isLoaded) await _notesController.load();
       await Future<void>.delayed(const Duration(milliseconds: 700));
       if (mounted) {
         setState(() {
@@ -77,6 +90,7 @@ class _MyTasksAppState extends State<MyTasksApp> with WidgetsBindingObserver {
         builder: (_) => BackupScreen(
           taskController: _controller,
           focusController: _focusController,
+          notesController: _notesController,
           onBackupRestored: () {
             if (!mounted) return;
             setState(() {
@@ -132,6 +146,7 @@ class _MyTasksAppState extends State<MyTasksApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     if (widget.controller == null) _controller.dispose();
     if (widget.focusController == null) _focusController.dispose();
+    if (widget.notesController == null) _notesController.dispose();
     super.dispose();
   }
 
@@ -155,6 +170,7 @@ class _MyTasksAppState extends State<MyTasksApp> with WidgetsBindingObserver {
             : _AppShell(
                 controller: _controller,
                 focusController: _focusController,
+                notesController: _notesController,
               ),
       ),
     );
@@ -222,10 +238,15 @@ class _StartupFailure extends StatelessWidget {
 }
 
 class _AppShell extends StatefulWidget {
-  const _AppShell({required this.controller, required this.focusController});
+  const _AppShell({
+    required this.controller,
+    required this.focusController,
+    required this.notesController,
+  });
 
   final TaskController controller;
   final FocusController focusController;
+  final NotesController notesController;
 
   @override
   State<_AppShell> createState() => _AppShellState();
@@ -274,6 +295,7 @@ class _AppShellState extends State<_AppShell> {
         onAddTask: _addTask,
         initialQuery: _taskSearchQuery,
       ),
+      NotesScreen(controller: widget.notesController),
       CalendarScreen(controller: widget.controller, onAddTask: _addTask),
       SettingsScreen(
         controller: widget.controller,
@@ -282,143 +304,104 @@ class _AppShellState extends State<_AppShell> {
             builder: (_) => BackupScreen(
               taskController: widget.controller,
               focusController: widget.focusController,
+              notesController: widget.notesController,
             ),
           ),
         ),
       ),
     ];
     final theme = Theme.of(context);
-    return Scaffold(
-      body: SafeArea(
-        child: IndexedStack(index: _selectedIndex, children: pages),
-      ),
-      floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
-      floatingActionButton: FloatingActionButton(
-        onPressed: _addTask,
-        tooltip: 'Add task',
-        elevation: 10,
-        shape: const CircleBorder(),
-        child: const Icon(Icons.add_rounded, size: 29),
-      ),
-      bottomNavigationBar: BottomAppBar(
-        height: 76,
-        padding: const EdgeInsets.fromLTRB(10, 5, 10, 6),
-        color: theme.colorScheme.surfaceContainerLow,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        notchMargin: 7,
-        shape: const CircularNotchedRectangle(),
-        child: Row(
-          children: [
-            Expanded(
-              child: _BottomDestination(
-                label: 'Home',
-                icon: Icons.home_outlined,
-                selectedIcon: Icons.home_rounded,
-                selected: _selectedIndex == 0,
-                onTap: () => setState(() => _selectedIndex = 0),
-              ),
-            ),
-            Expanded(
-              child: _BottomDestination(
-                label: 'Tasks',
-                icon: Icons.checklist_outlined,
-                selectedIcon: Icons.checklist_rounded,
-                selected: _selectedIndex == 1,
-                onTap: () => setState(() => _selectedIndex = 1),
-              ),
-            ),
-            const SizedBox(width: 72),
-            Expanded(
-              child: _BottomDestination(
-                label: 'Calendar',
-                icon: Icons.calendar_month_outlined,
-                selectedIcon: Icons.calendar_month_rounded,
-                selected: _selectedIndex == 2,
-                onTap: () => setState(() => _selectedIndex = 2),
-              ),
-            ),
-            Expanded(
-              child: _BottomDestination(
-                label: 'Settings',
-                icon: Icons.settings_outlined,
-                selectedIcon: Icons.settings_rounded,
-                selected: _selectedIndex == 3,
-                onTap: () => setState(() => _selectedIndex = 3),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _BottomDestination extends StatelessWidget {
-  const _BottomDestination({
-    required this.label,
-    required this.icon,
-    required this.selectedIcon,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final IconData icon;
-  final IconData selectedIcon;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final color = selected
-        ? theme.colorScheme.primary
-        : theme.colorScheme.onSurfaceVariant;
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: label,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(15),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 2),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 42,
-                height: 28,
-                decoration: BoxDecoration(
-                  color: selected
-                      ? theme.colorScheme.primaryContainer
-                      : Colors.transparent,
-                  borderRadius: BorderRadius.circular(14),
+    final navigationLabels = ['Home', 'Tasks', 'Notes', 'Calendar', 'Settings'];
+    final navigationIcons = [
+      Icons.home_outlined,
+      Icons.checklist_outlined,
+      Icons.sticky_note_2_outlined,
+      Icons.calendar_month_outlined,
+      Icons.settings_outlined,
+    ];
+    final selectedSection = switch (_selectedIndex) {
+      0 => AppSection.home,
+      1 => AppSection.tasks,
+      2 => AppSection.notes,
+      3 => AppSection.calendar,
+      _ => null,
+    };
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final useRail = constraints.maxWidth >= 700;
+        final backgroundSection = selectedSection ?? AppSection.home;
+        return Scaffold(
+          body: SafeArea(
+            child: Row(
+              children: [
+                if (useRail)
+                  NavigationRail(
+                    selectedIndex: _selectedIndex,
+                    onDestinationSelected: (index) =>
+                        setState(() => _selectedIndex = index),
+                    labelType: NavigationRailLabelType.all,
+                    backgroundColor: theme.colorScheme.surfaceContainerLow,
+                    destinations: [
+                      for (
+                        var index = 0;
+                        index < navigationLabels.length;
+                        index++
+                      )
+                        NavigationRailDestination(
+                          icon: Icon(navigationIcons[index]),
+                          selectedIcon: Icon(_selectedIcon(index)),
+                          label: Text(navigationLabels[index]),
+                        ),
+                    ],
+                  ),
+                Expanded(
+                  child: SectionBackground(
+                    section: backgroundSection,
+                    style: selectedSection == null
+                        ? SectionBackgroundStyle.solid
+                        : widget.controller.backgroundFor(backgroundSection),
+                    child: IndexedStack(index: _selectedIndex, children: pages),
+                  ),
                 ),
-                child: Icon(
-                  selected ? selectedIcon : icon,
-                  color: selected
-                      ? theme.colorScheme.onPrimaryContainer
-                      : color,
-                  size: 20,
-                ),
-              ),
-              const SizedBox(height: 1),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: color,
-                  fontSize: 10,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-      ),
+          floatingActionButton: _selectedIndex <= 1
+              ? FloatingActionButton(
+                  onPressed: _addTask,
+                  tooltip: 'Add task',
+                  child: const Icon(Icons.add_rounded),
+                )
+              : null,
+          bottomNavigationBar: useRail
+              ? null
+              : NavigationBar(
+                  selectedIndex: _selectedIndex,
+                  onDestinationSelected: (index) =>
+                      setState(() => _selectedIndex = index),
+                  destinations: [
+                    for (
+                      var index = 0;
+                      index < navigationLabels.length;
+                      index++
+                    )
+                      NavigationDestination(
+                        icon: Icon(navigationIcons[index]),
+                        selectedIcon: Icon(_selectedIcon(index)),
+                        label: navigationLabels[index],
+                      ),
+                  ],
+                ),
+        );
+      },
     );
   }
+
+  IconData _selectedIcon(int index) => switch (index) {
+    0 => Icons.home_rounded,
+    1 => Icons.checklist_rounded,
+    2 => Icons.sticky_note_2_rounded,
+    3 => Icons.calendar_month_rounded,
+    _ => Icons.settings_rounded,
+  };
 }

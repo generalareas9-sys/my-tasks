@@ -4,12 +4,15 @@ import '../models/task.dart';
 import '../services/task_controller.dart';
 import '../widgets/section_title.dart';
 import '../widgets/task_card.dart';
+import '../widgets/task_form.dart';
 
-enum _TaskView { all, today, upcoming, completed, overdue }
+enum _TaskView { all, today, upcoming, inProgress, completed, overdue }
 
-enum _CompletionFilter { any, pending, completed }
+enum _CompletionFilter { any, pending, inProgress, completed }
 
 enum _TaskSort { created, dueDate, priority }
+
+enum _TaskLayout { cards, list }
 
 class TasksScreen extends StatefulWidget {
   const TasksScreen({
@@ -32,6 +35,7 @@ class _TasksScreenState extends State<TasksScreen> {
   _TaskView _view = _TaskView.all;
   _CompletionFilter _completion = _CompletionFilter.any;
   _TaskSort _sort = _TaskSort.created;
+  _TaskLayout _layout = _TaskLayout.cards;
   TaskCategory? _category;
   TaskPriority? _priority;
 
@@ -71,19 +75,26 @@ class _TasksScreenState extends State<TasksScreen> {
           !task.isCompleted &&
               task.dueAt != null &&
               !task.dueAt!.isBefore(tomorrow),
+        _TaskView.inProgress => task.isInProgress && !task.isCompleted,
         _TaskView.completed => task.isCompleted,
         _TaskView.overdue => task.isOverdue,
       };
       final completionMatches = switch (_completion) {
         _CompletionFilter.any => true,
-        _CompletionFilter.pending => !task.isCompleted,
+        _CompletionFilter.pending => !task.isCompleted && !task.isInProgress,
+        _CompletionFilter.inProgress => task.isInProgress && !task.isCompleted,
         _CompletionFilter.completed => task.isCompleted,
       };
       return inView &&
           completionMatches &&
           (_category == null || task.category == _category) &&
           (_priority == null || task.priority == _priority) &&
-          (query.isEmpty || task.title.toLowerCase().contains(query));
+          (query.isEmpty ||
+              task.title.toLowerCase().contains(query) ||
+              task.description.toLowerCase().contains(query) ||
+              task.category.label.toLowerCase().contains(query) ||
+              task.priority.label.toLowerCase().contains(query) ||
+              task.tags.any((tag) => tag.toLowerCase().contains(query)));
     }).toList();
     filtered.sort((a, b) {
       switch (_sort) {
@@ -110,8 +121,12 @@ class _TasksScreenState extends State<TasksScreen> {
           padding: const EdgeInsets.fromLTRB(20, 20, 20, 100),
           sliver: SliverList(
             delegate: SliverChildListDelegate([
-              const SectionTitle('Your tasks'),
-              const SizedBox(height: 4),
+              const SectionTitle(
+                'Your tasks',
+                icon: Icons.checklist_rounded,
+                subtitle: 'A clear view of what needs your attention.',
+              ),
+              const SizedBox(height: 10),
               Text(
                 '${widget.controller.tasks.length} tasks in your list',
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
@@ -124,7 +139,7 @@ class _TasksScreenState extends State<TasksScreen> {
                 controller: _searchController,
                 onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
-                  hintText: 'Search tasks by title',
+                  hintText: 'Search tasks by title, details, or category',
                   prefixIcon: const Icon(Icons.search_rounded),
                   suffixIcon: _searchController.text.isEmpty
                       ? null
@@ -139,7 +154,9 @@ class _TasksScreenState extends State<TasksScreen> {
                 ),
               ),
               const SizedBox(height: 14),
-              Row(
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
                 children: [
                   OutlinedButton.icon(
                     onPressed: _openFilters,
@@ -150,7 +167,6 @@ class _TasksScreenState extends State<TasksScreen> {
                           : 'Filter ($_activeFilterCount)',
                     ),
                   ),
-                  const SizedBox(width: 8),
                   PopupMenuButton<_TaskSort>(
                     initialValue: _sort,
                     tooltip: 'Sort tasks',
@@ -190,7 +206,25 @@ class _TasksScreenState extends State<TasksScreen> {
                       ),
                     ),
                   ),
-                  const Spacer(),
+                  SegmentedButton<_TaskLayout>(
+                    key: const ValueKey('task-layout-selector'),
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(
+                        value: _TaskLayout.cards,
+                        icon: Icon(Icons.grid_view_rounded),
+                        label: Text('Cards'),
+                      ),
+                      ButtonSegment(
+                        value: _TaskLayout.list,
+                        icon: Icon(Icons.view_list_rounded),
+                        label: Text('List'),
+                      ),
+                    ],
+                    selected: {_layout},
+                    onSelectionChanged: (selection) =>
+                        setState(() => _layout = selection.first),
+                  ),
                   IconButton(
                     tooltip: 'Add task',
                     onPressed: widget.onAddTask,
@@ -237,7 +271,12 @@ class _TasksScreenState extends State<TasksScreen> {
                 ...tasks.map(
                   (task) => Padding(
                     padding: const EdgeInsets.only(bottom: 10),
-                    child: TaskCard(task: task, controller: widget.controller),
+                    child: _layout == _TaskLayout.cards
+                        ? TaskCard(task: task, controller: widget.controller)
+                        : _TaskListRow(
+                            task: task,
+                            controller: widget.controller,
+                          ),
                   ),
                 ),
             ]),
@@ -256,6 +295,7 @@ class _TasksScreenState extends State<TasksScreen> {
     _TaskView.all => 'All',
     _TaskView.today => 'Today',
     _TaskView.upcoming => 'Upcoming',
+    _TaskView.inProgress => 'In progress',
     _TaskView.completed => 'Completed',
     _TaskView.overdue => 'Overdue',
   };
@@ -329,6 +369,10 @@ class _TasksScreenState extends State<TasksScreen> {
                     child: Text('Pending'),
                   ),
                   DropdownMenuItem(
+                    value: _CompletionFilter.inProgress,
+                    child: Text('In progress'),
+                  ),
+                  DropdownMenuItem(
                     value: _CompletionFilter.completed,
                     child: Text('Completed'),
                   ),
@@ -364,6 +408,87 @@ class _TasksScreenState extends State<TasksScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _TaskListRow extends StatelessWidget {
+  const _TaskListRow({required this.task, required this.controller});
+
+  final TaskItem task;
+  final TaskController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final accent = task.colorValue == null
+        ? task.priority.color
+        : Color(task.colorValue!);
+    return Card(
+      color: task.isCompleted
+          ? theme.colorScheme.surfaceContainerLow
+          : accent.withValues(
+              alpha: theme.brightness == Brightness.dark ? .09 : .055,
+            ),
+      child: ListTile(
+        leading: Checkbox.adaptive(
+          value: task.isCompleted,
+          onChanged: (_) => controller.toggleTask(task),
+        ),
+        title: Text(
+          task.title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.titleSmall?.copyWith(
+            fontWeight: FontWeight.w700,
+            decoration: task.isCompleted ? TextDecoration.lineThrough : null,
+          ),
+        ),
+        subtitle: Text(
+          [
+            task.status == TaskWorkflowStatus.inProgress
+                ? 'In progress'
+                : task.isCompleted
+                ? 'Completed'
+                : 'Pending',
+            task.dueAt == null
+                ? task.category.label
+                : '${MaterialLocalizations.of(context).formatShortDate(task.dueAt!)} · ${task.category.label}',
+          ].join(' · '),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        trailing: PopupMenuButton<TaskWorkflowStatus>(
+          tooltip: 'Change task status',
+          initialValue: task.status,
+          onSelected: (status) async {
+            if (status == TaskWorkflowStatus.completed) {
+              if (!task.isCompleted) await controller.toggleTask(task);
+            } else {
+              if (task.isCompleted) await controller.toggleTask(task);
+              await controller.setTaskInProgress(
+                task.id,
+                status == TaskWorkflowStatus.inProgress,
+              );
+            }
+          },
+          itemBuilder: (context) => const [
+            PopupMenuItem(
+              value: TaskWorkflowStatus.pending,
+              child: Text('Pending'),
+            ),
+            PopupMenuItem(
+              value: TaskWorkflowStatus.inProgress,
+              child: Text('In progress'),
+            ),
+            PopupMenuItem(
+              value: TaskWorkflowStatus.completed,
+              child: Text('Completed'),
+            ),
+          ],
+        ),
+        onTap: () => showTaskForm(context, controller, task: task),
       ),
     );
   }

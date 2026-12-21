@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../models/section_appearance.dart';
 import '../services/task_controller.dart';
 import '../widgets/section_title.dart';
 
@@ -62,6 +63,34 @@ class SettingsScreen extends StatelessWidget {
                 selected: controller.themeMode == ThemeMode.system,
                 onTap: () => controller.setThemeMode(ThemeMode.system),
               ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 18),
+        Text(
+          'Section backgrounds',
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 10),
+        Card(
+          child: Column(
+            children: [
+              for (
+                var index = 0;
+                index < AppSection.values.length;
+                index++
+              ) ...[
+                if (index > 0)
+                  const Divider(height: 1, indent: 16, endIndent: 16),
+                _BackgroundOption(
+                  section: AppSection.values[index],
+                  style: controller.backgroundFor(AppSection.values[index]),
+                  onChanged: (style) =>
+                      _setBackground(context, AppSection.values[index], style),
+                ),
+              ],
             ],
           ),
         ),
@@ -232,7 +261,7 @@ class SettingsScreen extends StatelessWidget {
             ),
             title: const Text('Backup & restore'),
             subtitle: const Text(
-              'Save or restore tasks and app settings on this device',
+              'Save or restore tasks, notes, and app settings',
             ),
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: onOpenBackup,
@@ -287,7 +316,7 @@ class SettingsScreen extends StatelessWidget {
         const SizedBox(height: 24),
         Center(
           child: Text(
-            'Your tasks are stored on this device.',
+            'Your tasks and notes are stored privately on this device.',
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
@@ -296,6 +325,81 @@ class SettingsScreen extends StatelessWidget {
       ],
     );
   }
+
+  Future<void> _setBackground(
+    BuildContext context,
+    AppSection section,
+    SectionBackgroundStyle style,
+  ) async {
+    try {
+      await controller.setSectionBackground(section, style);
+    } catch (error, stackTrace) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stackTrace,
+          library: 'My Tasks',
+          context: ErrorDescription('while saving section appearance'),
+        ),
+      );
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not save this background. $error')),
+        );
+      }
+    }
+  }
+}
+
+class _BackgroundOption extends StatelessWidget {
+  const _BackgroundOption({
+    required this.section,
+    required this.style,
+    required this.onChanged,
+  });
+
+  final AppSection section;
+  final SectionBackgroundStyle style;
+  final ValueChanged<SectionBackgroundStyle> onChanged;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    leading: Icon(switch (section) {
+      AppSection.home => Icons.home_outlined,
+      AppSection.tasks => Icons.checklist_rounded,
+      AppSection.notes => Icons.sticky_note_2_outlined,
+      AppSection.calendar => Icons.calendar_month_outlined,
+    }, color: Theme.of(context).colorScheme.primary),
+    title: Text(switch (section) {
+      AppSection.home => 'Home',
+      AppSection.tasks => 'Tasks',
+      AppSection.notes => 'Notes',
+      AppSection.calendar => 'Calendar',
+    }),
+    trailing: SizedBox(
+      width: 146,
+      child: DropdownButtonFormField<SectionBackgroundStyle>(
+        key: ValueKey('${section.name}-${style.name}'),
+        initialValue: style,
+        isExpanded: true,
+        decoration: const InputDecoration(
+          contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          border: OutlineInputBorder(),
+        ),
+        items: SectionBackgroundStyle.values
+            .map(
+              (option) => DropdownMenuItem(
+                value: option,
+                child: Text(option.label, overflow: TextOverflow.ellipsis),
+              ),
+            )
+            .toList(),
+        onChanged: (value) {
+          if (value != null) onChanged(value);
+        },
+      ),
+    ),
+  );
 }
 
 class _ThemeOption extends StatelessWidget {

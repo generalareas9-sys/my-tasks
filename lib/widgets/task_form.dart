@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/task.dart';
 import '../services/task_controller.dart';
+import 'note_formatting_toolbar.dart';
 import 'subtask_checklist.dart';
 
 Future<void> showTaskForm(
@@ -13,17 +14,30 @@ Future<void> showTaskForm(
   context: context,
   isScrollControlled: true,
   useSafeArea: true,
-  builder: (context) => _TaskForm(
-    controller: controller,
-    task: task,
-    suggestedDate: suggestedDate,
+  builder: (context) => DraggableScrollableSheet(
+    initialChildSize: 0.92,
+    minChildSize: 0.6,
+    maxChildSize: 0.96,
+    expand: false,
+    builder: (context, scrollController) => _TaskForm(
+      controller: controller,
+      task: task,
+      suggestedDate: suggestedDate,
+      scrollController: scrollController,
+    ),
   ),
 );
 
 class _TaskForm extends StatefulWidget {
-  const _TaskForm({required this.controller, this.task, this.suggestedDate});
+  const _TaskForm({
+    required this.controller,
+    required this.scrollController,
+    this.task,
+    this.suggestedDate,
+  });
 
   final TaskController controller;
+  final ScrollController scrollController;
   final TaskItem? task;
   final DateTime? suggestedDate;
 
@@ -35,8 +49,11 @@ class _TaskFormState extends State<_TaskForm> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _titleController;
   late final TextEditingController _descriptionController;
+  late final TextEditingController _tagsController;
   late TaskCategory _category;
   late TaskPriority _priority;
+  TaskWorkflowStatus _status = TaskWorkflowStatus.pending;
+  int? _colorValue;
   DateTime? _dueAt;
   DateTime? _reminderAt;
   DateTime? _recurrenceEndDate;
@@ -55,8 +72,11 @@ class _TaskFormState extends State<_TaskForm> {
     _descriptionController = TextEditingController(
       text: task?.description ?? '',
     );
+    _tagsController = TextEditingController(text: task?.tags.join(', ') ?? '');
     _category = task?.category ?? TaskCategory.personal;
     _priority = task?.priority ?? TaskPriority.medium;
+    _status = task?.status ?? TaskWorkflowStatus.pending;
+    _colorValue = task?.colorValue;
     _dueAt = task?.dueAt ?? widget.suggestedDate;
     _hasDueDate = _dueAt != null;
     _reminderAt = task?.reminderAt;
@@ -71,6 +91,7 @@ class _TaskFormState extends State<_TaskForm> {
   void dispose() {
     _titleController.dispose();
     _descriptionController.dispose();
+    _tagsController.dispose();
     super.dispose();
   }
 
@@ -229,9 +250,12 @@ class _TaskFormState extends State<_TaskForm> {
         await widget.controller.addTask(
           title: _titleController.text,
           description: _descriptionController.text,
+          tags: _tags,
           category: _category,
           priority: _priority,
           dueAt: dueAt,
+          isInProgress: _status == TaskWorkflowStatus.inProgress,
+          colorValue: _colorValue,
           reminderAt: reminderAt,
           recurrence: _recurrence,
           recurrenceWeekdays: _recurrenceWeekdays,
@@ -243,8 +267,17 @@ class _TaskFormState extends State<_TaskForm> {
           task.copyWith(
             title: _titleController.text.trim(),
             description: _descriptionController.text.trim(),
+            tags: _tags,
             category: _category,
             priority: _priority,
+            isCompleted: _status == TaskWorkflowStatus.completed,
+            completedAt: _status == TaskWorkflowStatus.completed
+                ? task.completedAt ?? DateTime.now()
+                : null,
+            clearCompletedAt: _status != TaskWorkflowStatus.completed,
+            isInProgress: _status == TaskWorkflowStatus.inProgress,
+            colorValue: _colorValue,
+            clearColorValue: _colorValue == null,
             dueAt: dueAt,
             clearDueDate: !_hasDueDate,
             reminderAt: reminderAt,
@@ -277,6 +310,13 @@ class _TaskFormState extends State<_TaskForm> {
         .showSnackBar(SnackBar(content: Text(message)));
   }
 
+  List<String> get _tags => _tagsController.text
+      .split(',')
+      .map((tag) => tag.trim().replaceFirst(RegExp(r'^#'), ''))
+      .where((tag) => tag.isNotEmpty)
+      .toSet()
+      .toList();
+
   String _dateLabel(DateTime date) => '${date.day}/${date.month}/${date.year}';
 
   @override
@@ -292,6 +332,8 @@ class _TaskFormState extends State<_TaskForm> {
       child: Form(
         key: _formKey,
         child: SingleChildScrollView(
+          key: const ValueKey('task-form-scroll'),
+          controller: widget.scrollController,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
@@ -327,6 +369,29 @@ class _TaskFormState extends State<_TaskForm> {
                     : null,
               ),
               const SizedBox(height: 12),
+              TextField(
+                key: const ValueKey('task-tags'),
+                controller: _tagsController,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(
+                  labelText: 'Tags',
+                  hintText: 'Planning, follow-up',
+                  prefixIcon: Icon(Icons.sell_outlined),
+                  helperText: 'Separate tags with commas',
+                ),
+              ),
+              const SizedBox(height: 12),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: NoteFormattingToolbar(
+                    key: const ValueKey('task-description-formatting'),
+                    controller: _descriptionController,
+                    onChanged: (_) {},
+                  ),
+                ),
+              ),
+              const SizedBox(height: 6),
               TextFormField(
                 controller: _descriptionController,
                 textCapitalization: TextCapitalization.sentences,
@@ -373,6 +438,63 @@ class _TaskFormState extends State<_TaskForm> {
                           setState(() => _priority = value ?? _priority),
                     ),
                   ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<TaskWorkflowStatus>(
+                key: const ValueKey('task-workflow-status'),
+                initialValue: _status,
+                decoration: const InputDecoration(
+                  labelText: 'Status',
+                  prefixIcon: Icon(Icons.track_changes_rounded),
+                ),
+                items: const [
+                  DropdownMenuItem(
+                    value: TaskWorkflowStatus.pending,
+                    child: Text('Pending'),
+                  ),
+                  DropdownMenuItem(
+                    value: TaskWorkflowStatus.inProgress,
+                    child: Text('In progress'),
+                  ),
+                  DropdownMenuItem(
+                    value: TaskWorkflowStatus.completed,
+                    child: Text('Completed'),
+                  ),
+                ],
+                onChanged: (value) {
+                  if (value != null) setState(() => _status = value);
+                },
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'Task color',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 9),
+              Wrap(
+                spacing: 10,
+                children: [
+                  _TaskColorOption(
+                    color: null,
+                    selected: _colorValue == null,
+                    onTap: () => setState(() => _colorValue = null),
+                  ),
+                  for (final color in const [
+                    Color(0xFF7048D8),
+                    Color(0xFF3688C8),
+                    Color(0xFF36866B),
+                    Color(0xFFD18A24),
+                    Color(0xFFD65353),
+                  ])
+                    _TaskColorOption(
+                      color: color,
+                      selected: _colorValue == color.toARGB32(),
+                      onTap: () =>
+                          setState(() => _colorValue = color.toARGB32()),
+                    ),
                 ],
               ),
               const SizedBox(height: 16),
@@ -594,4 +716,50 @@ class _TaskFormState extends State<_TaskForm> {
       ),
     );
   }
+}
+
+class _TaskColorOption extends StatelessWidget {
+  const _TaskColorOption({
+    required this.color,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final Color? color;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    selected: selected,
+    label: color == null ? 'Use priority color' : 'Set task color',
+    child: InkWell(
+      onTap: onTap,
+      customBorder: const CircleBorder(),
+      child: Container(
+        width: 36,
+        height: 36,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: color ?? Theme.of(context).colorScheme.surfaceContainerHigh,
+          border: Border.all(
+            color: selected
+                ? Theme.of(context).colorScheme.onSurface
+                : Theme.of(context).colorScheme.outlineVariant,
+            width: selected ? 2 : 1,
+          ),
+        ),
+        child: color == null
+            ? Icon(
+                Icons.format_color_reset_rounded,
+                size: 19,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              )
+            : selected
+            ? const Icon(Icons.check_rounded, color: Colors.white, size: 19)
+            : null,
+      ),
+    ),
+  );
 }

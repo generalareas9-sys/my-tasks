@@ -7,6 +7,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../models/task.dart';
+import '../models/note.dart';
+import 'notes_repository.dart';
 
 class BackupInfo {
   const BackupInfo({
@@ -199,6 +201,11 @@ class BackupService {
       data.putIfAbsent(_tasksKey, () => '[]');
       data.putIfAbsent(_themeKey, () => 'dark');
       data.putIfAbsent(_notificationsKey, () => false);
+      data.putIfAbsent(SharedPreferencesNotesRepository.notesKey, () => '[]');
+      data.putIfAbsent(
+        SharedPreferencesNotesRepository.categoriesKey,
+        () => '[]',
+      );
     }
     return data;
   }
@@ -221,10 +228,67 @@ class BackupService {
     _validateSettings(data);
     _validateFocusState(data);
     _validateFocusHistory(data);
+    _validateNotes(data);
 
     data.putIfAbsent(_themeKey, () => 'dark');
     data.putIfAbsent(_notificationsKey, () => false);
+    data.putIfAbsent(SharedPreferencesNotesRepository.notesKey, () => '[]');
+    data.putIfAbsent(
+      SharedPreferencesNotesRepository.categoriesKey,
+      () => '[]',
+    );
     return data;
+  }
+
+  void _validateNotes(Map<String, Object?> data) {
+    final rawNotes = data[SharedPreferencesNotesRepository.notesKey];
+    final rawCategories = data[SharedPreferencesNotesRepository.categoriesKey];
+    if (rawNotes != null && rawNotes is! String) {
+      throw const FormatException('Note data must be serialized JSON.');
+    }
+    if (rawCategories != null && rawCategories is! String) {
+      throw const FormatException('Note folders must be serialized JSON.');
+    }
+    final categories = rawCategories == null
+        ? <String>[]
+        : _decodeJson(rawCategories as String, 'note folders');
+    if (categories is! List<dynamic> ||
+        categories.any((category) => category is! String) ||
+        categories.any((category) => (category as String).trim().isEmpty) ||
+        categories
+                .map((category) => (category as String).toLowerCase())
+                .toSet()
+                .length !=
+            categories.length) {
+      throw const FormatException('Note folders contain invalid entries.');
+    }
+    final notes = rawNotes == null
+        ? <dynamic>[]
+        : _decodeJson(rawNotes as String, 'note data');
+    if (notes is! List<dynamic>) {
+      throw const FormatException('Note data must be a JSON array.');
+    }
+    final ids = <String>{};
+    for (final value in notes) {
+      if (value is! Map<String, dynamic>) {
+        throw const FormatException('A note record is invalid.');
+      }
+      try {
+        final note = NoteItem.fromJson(value);
+        if (!ids.add(note.id)) {
+          throw FormatException('Duplicate note ID "${note.id}".');
+        }
+        if (note.category != null && !categories.contains(note.category)) {
+          throw const FormatException(
+            'A note refers to a folder that does not exist.',
+          );
+        }
+      } on FormatException catch (error) {
+        throw FormatException('A note record is invalid: $error');
+      } on TypeError catch (error) {
+        throw FormatException('A note record is invalid: $error');
+      }
+    }
   }
 
   Object _validatePreferenceValue(Object? value, String key) {
@@ -292,6 +356,11 @@ class BackupService {
       final subtasks = value['subtasks'];
       if (subtasks != null && subtasks is! List<dynamic>) {
         throw const FormatException('Task subtasks must be a JSON array.');
+      }
+      final tags = value['tags'];
+      if (tags != null &&
+          (tags is! List<dynamic> || tags.any((tag) => tag is! String))) {
+        throw const FormatException('Task tags must be a list of strings.');
       }
       if (subtasks is List<dynamic>) {
         final subtaskIds = <String>{};

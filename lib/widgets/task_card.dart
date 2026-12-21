@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/task.dart';
 import '../services/task_controller.dart';
+import 'note_formatting_toolbar.dart';
 import 'subtask_checklist.dart';
 import 'task_form.dart';
 
@@ -15,7 +16,16 @@ class TaskCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final dueDate = task.dueAt;
+    final accent = task.colorValue == null
+        ? task.priority.color
+        : Color(task.colorValue!);
+    final cardColor = task.isCompleted
+        ? theme.colorScheme.surfaceContainerLow
+        : accent.withValues(
+            alpha: theme.brightness == Brightness.dark ? .09 : .055,
+          );
     return Card(
+      color: cardColor,
       child: InkWell(
         borderRadius: BorderRadius.circular(20),
         onTap: () => _showDetails(context),
@@ -31,7 +41,9 @@ class TaskCard extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: task.isCompleted
                       ? theme.colorScheme.outlineVariant
-                      : task.priority.color,
+                      : task.isOverdue
+                      ? theme.colorScheme.error
+                      : accent,
                   borderRadius: BorderRadius.circular(4),
                 ),
               ),
@@ -60,7 +72,7 @@ class TaskCard extends StatelessWidget {
                     if (task.description.isNotEmpty) ...[
                       const SizedBox(height: 4),
                       Text(
-                        task.description,
+                        plainTextFromMarkup(task.description),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodyMedium?.copyWith(
@@ -112,6 +124,30 @@ class TaskCard extends StatelessWidget {
                             alpha: .13,
                           ),
                           foreground: task.priority.color,
+                        ),
+                        _Tag(
+                          label: switch (task.status) {
+                            TaskWorkflowStatus.pending => 'Pending',
+                            TaskWorkflowStatus.inProgress => 'In progress',
+                            TaskWorkflowStatus.completed => 'Completed',
+                          },
+                          background:
+                              task.status == TaskWorkflowStatus.inProgress
+                              ? theme.colorScheme.secondaryContainer
+                              : task.status == TaskWorkflowStatus.completed
+                              ? theme.colorScheme.surfaceContainerHigh
+                              : theme.colorScheme.surfaceContainer,
+                          foreground:
+                              task.status == TaskWorkflowStatus.inProgress
+                              ? theme.colorScheme.onSecondaryContainer
+                              : theme.colorScheme.onSurfaceVariant,
+                        ),
+                        ...task.tags.map(
+                          (tag) => _Tag(
+                            label: '#$tag',
+                            background: theme.colorScheme.surfaceContainer,
+                            foreground: theme.colorScheme.onSurfaceVariant,
+                          ),
                         ),
                         if (dueDate != null)
                           Row(

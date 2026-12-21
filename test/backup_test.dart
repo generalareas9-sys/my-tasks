@@ -4,8 +4,10 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_first_app/models/focus_session.dart';
+import 'package:my_first_app/models/note.dart';
 import 'package:my_first_app/models/task.dart';
 import 'package:my_first_app/services/backup_service.dart';
+import 'package:my_first_app/services/notes_repository.dart';
 import 'package:my_first_app/services/task_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -56,6 +58,24 @@ void main() {
         taskId: task.id,
         taskTitle: task.title,
       );
+      final note = NoteItem(
+        id: 'note-backup',
+        title: 'Project thoughts',
+        content: 'Review the draft',
+        createdAt: DateTime(2026, 12, 18, 8),
+        updatedAt: DateTime(2026, 12, 18, 9),
+        category: 'Work ideas',
+        tags: const ['project'],
+        tables: const [
+          NoteTable(
+            id: 'notes-table',
+            columns: ['Milestone', 'Owner'],
+            rows: [
+              ['Research', 'Alex'],
+            ],
+          ),
+        ],
+      );
       await preferences.setString(
         'my_tasks_items_v1',
         jsonEncode([task.toJson()]),
@@ -69,6 +89,14 @@ void main() {
       await preferences.setString(
         'my_tasks_focus_history_v1',
         jsonEncode([history.toJson()]),
+      );
+      await preferences.setString(
+        SharedPreferencesNotesRepository.notesKey,
+        jsonEncode([note.toJson()]),
+      );
+      await preferences.setString(
+        SharedPreferencesNotesRepository.categoriesKey,
+        jsonEncode(['Work ideas']),
       );
 
       final service = BackupService(
@@ -94,6 +122,16 @@ void main() {
         jsonDecode(data['my_tasks_focus_history_v1'] as String).single['id'],
         'focus-1',
       );
+      expect(
+        jsonDecode(data[SharedPreferencesNotesRepository.notesKey] as String)
+            .single['id'],
+        'note-backup',
+      );
+      final savedNote =
+          jsonDecode(data[SharedPreferencesNotesRepository.notesKey] as String)
+                  .single
+              as Map;
+      expect(savedNote['tables'].single['columns'], ['Milestone', 'Owner']);
     },
   );
 
@@ -112,6 +150,12 @@ void main() {
     expect(jsonDecode(backup.data['my_tasks_items_v1']! as String), isEmpty);
     expect(backup.data['my_tasks_theme_v1'], 'dark');
     expect(backup.data['my_tasks_notifications_enabled_v1'], isFalse);
+    expect(
+      jsonDecode(
+        backup.data[SharedPreferencesNotesRepository.notesKey]! as String,
+      ),
+      isEmpty,
+    );
   });
 
   test(
@@ -180,6 +224,14 @@ void main() {
         durationSeconds: 1500,
         status: FocusSessionStatus.completed,
       );
+      final note = NoteItem(
+        id: 'note-original',
+        title: 'Restorable note',
+        content: 'Saved content',
+        createdAt: DateTime(2026, 12, 18, 6),
+        updatedAt: DateTime(2026, 12, 18, 7),
+        category: 'Ideas',
+      );
       await preferences.setString(
         'my_tasks_items_v1',
         jsonEncode([task.toJson()]),
@@ -189,6 +241,14 @@ void main() {
       await preferences.setString(
         'my_tasks_focus_history_v1',
         jsonEncode([focus.toJson()]),
+      );
+      await preferences.setString(
+        SharedPreferencesNotesRepository.notesKey,
+        jsonEncode([note.toJson()]),
+      );
+      await preferences.setString(
+        SharedPreferencesNotesRepository.categoriesKey,
+        jsonEncode(['Ideas']),
       );
       final info = await service.createBackup();
       final bytes = Uint8List.fromList(
@@ -216,6 +276,14 @@ void main() {
       expect(restoredFocus.id, 'history');
       expect(preferences.getString('my_tasks_theme_v1'), 'light');
       expect(preferences.getBool('my_tasks_notifications_enabled_v1'), isTrue);
+      final restoredNote = NoteItem.fromJson(
+        (jsonDecode(
+              preferences.getString(SharedPreferencesNotesRepository.notesKey)!,
+            ).single
+            as Map<String, dynamic>),
+      );
+      expect(restoredNote.title, 'Restorable note');
+      expect(restoredNote.category, 'Ideas');
     },
   );
 
@@ -238,6 +306,21 @@ void main() {
           'my_tasks_items_v1': jsonEncode([
             _minimalTask('duplicate'),
             _minimalTask('duplicate'),
+          ]),
+        },
+      }),
+      _backup({
+        'data': {
+          'my_tasks_items_v1': jsonEncode([
+            {..._minimalTask('invalid-tags'), 'tags': 'not-a-list'},
+          ]),
+        },
+      }),
+      _backup({
+        'data': {
+          'my_tasks_items_v1': '[]',
+          SharedPreferencesNotesRepository.notesKey: jsonEncode([
+            {'id': 'incomplete'},
           ]),
         },
       }),

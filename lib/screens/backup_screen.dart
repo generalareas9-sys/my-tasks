@@ -6,6 +6,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../services/backup_service.dart';
 import '../services/focus_controller.dart';
+import '../services/notes_controller.dart';
 import '../services/task_controller.dart';
 import '../widgets/section_title.dart';
 
@@ -13,12 +14,14 @@ class BackupScreen extends StatefulWidget {
   const BackupScreen({
     required this.taskController,
     required this.focusController,
+    required this.notesController,
     this.onBackupRestored,
     super.key,
   });
 
   final TaskController taskController;
   final FocusController focusController;
+  final NotesController notesController;
   final VoidCallback? onBackupRestored;
 
   @override
@@ -102,6 +105,7 @@ class _BackupScreenState extends State<BackupScreen> {
       await _backupService.restoreValidated(validated);
       await widget.taskController.reloadAfterBackupRestore();
       await widget.focusController.reloadAfterBackupRestore();
+      await widget.notesController.reloadAfterBackupRestore();
       widget.onBackupRestored?.call();
       if (mounted) _showMessage('Backup restored successfully.');
     });
@@ -120,8 +124,8 @@ class _BackupScreenState extends State<BackupScreen> {
             ),
             title: const Text('Replace current app data?'),
             content: Text(
-              'This will replace tasks, reminders, focus sessions, and '
-              'preferences with the contents of the backup created on '
+              'This will replace tasks, notes, reminders, focus sessions, '
+              'and preferences with the contents of the backup created on '
               '$date at $time. This cannot be undone.',
             ),
             actions: [
@@ -187,8 +191,8 @@ class _BackupScreenState extends State<BackupScreen> {
           ),
           const SizedBox(height: 6),
           Text(
-            'Create an offline copy of your tasks, checklists, reminders, '
-            'focus history, and preferences.',
+            'Create an offline copy of your tasks, notes, checklists, '
+            'reminders, focus history, and preferences.',
             style: theme.textTheme.bodyMedium?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
@@ -316,7 +320,8 @@ class _BackupScreenState extends State<BackupScreen> {
                         child: Text(
                           'Restoring replaces current app data. The backup '
                           'is checked before any changes are made, and '
-                          'scheduled reminders are refreshed afterward.',
+                          'notes are reloaded, and scheduled reminders are '
+                          'refreshed afterward.',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: theme.colorScheme.onSurfaceVariant,
                           ),

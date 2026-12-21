@@ -66,8 +66,16 @@ void main() {
       find.widgetWithText(TextFormField, 'What needs to get done?'),
       'Call the dentist',
     );
-    await tester.ensureVisible(find.byKey(const ValueKey('add-subtask')));
-    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('add-subtask')),
+      250,
+      scrollable: find
+          .descendant(
+            of: find.byKey(const ValueKey('task-form-scroll')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     await tester.tap(find.byKey(const ValueKey('add-subtask')));
     await tester.pumpAndSettle();
     await tester.enterText(

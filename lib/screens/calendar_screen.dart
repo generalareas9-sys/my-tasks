@@ -46,15 +46,13 @@ class _CalendarScreenState extends State<CalendarScreen> {
           padding: const EdgeInsets.fromLTRB(20, 20, 20, 100),
           sliver: SliverList(
             delegate: SliverChildListDelegate([
-              const SectionTitle('Calendar'),
-              const SizedBox(height: 4),
-              Text(
-                'Plan your days, one task at a time.',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
+              const SectionTitle(
+                'Calendar',
+                icon: Icons.calendar_month_rounded,
+                subtitle: 'Plan your days, one task at a time.',
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               Card(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(14, 14, 14, 18),

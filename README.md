@@ -10,9 +10,16 @@ violet accents.
 
 - Dashboard with task counts and daily completion progress.
 - Create, edit, complete, restore, inspect, and delete tasks.
+- Search, pin, archive, sort, and organize notes with private local storage.
+- Note folders, tags, colors, date stamps, autosave, formatting preview, and
+  editable tables.
 - Categories, priorities, descriptions, due dates, and due times.
 - All, today, upcoming, completed, and overdue task views.
-- Search by title, category/priority/status filters, and sorting.
+- Pending and in-progress task states, custom colors, tags, search,
+  category/priority/status filters, and sorting.
+- Responsive task list and card layouts with configurable section backgrounds.
+- Rich-text-style formatting controls for notes and task descriptions, with
+  persistent lightweight markup.
 - Monthly calendar with due-date indicators and selected-day tasks.
 - Optional local reminders with per-task dates/times and Settings permission
   controls.
@@ -25,7 +32,8 @@ violet accents.
   charts, focus trends, category breakdowns, and focus history.
 - Offline JSON backup and restore, including validation and reminder refresh.
 - Light, dark, and system theme preferences.
-- Tasks and preferences saved locally on the device.
+- Adaptive phone navigation and tablet navigation rail.
+- Tasks, notes, and preferences saved privately on the device.
 
 Android asks for notification permission when task reminders are enabled in
 Settings or when timer alerts are allowed on the Focus screen. Reminders use
@@ -50,6 +58,8 @@ be customized from 1 to 180 minutes. Focus history and statistics are stored
 locally on the device.
 
 Backups are versioned JSON files stored in the app's local documents directory.
+They include notes and note folders along with tasks, focus history, and
+preferences.
 Use **Share** or **Export a copy** on the Backup & restore screen to keep a
 copy outside the app (recommended before reinstalling or changing phones).
 Restore checks the app identifier, format, settings, tasks, and focus history

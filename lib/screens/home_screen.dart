@@ -5,7 +5,7 @@ import '../services/task_controller.dart';
 import '../widgets/section_title.dart';
 import '../widgets/task_card.dart';
 
-enum _HomeTaskFilter { todo, today, upcoming, completed }
+enum _HomeTaskFilter { todo, today, upcoming, inProgress, completed }
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
@@ -199,7 +199,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         Expanded(
                           child: _MetricCard(
                             title: 'In progress',
-                            value: widget.controller.pendingCount,
+                            value: widget.controller.inProgressCount,
                             detail: '${widget.controller.overdueCount} overdue',
                             icon: Icons.timelapse_rounded,
                             accent: const Color(0xFFD8BCFF),
@@ -236,6 +236,13 @@ class _HomeScreenState extends State<HomeScreen> {
                             selected: _filter == _HomeTaskFilter.upcoming,
                             onTap: () =>
                                 _selectFilter(_HomeTaskFilter.upcoming),
+                          ),
+                          _FilterChip(
+                            label: 'In progress',
+                            count: widget.controller.inProgressCount,
+                            selected: _filter == _HomeTaskFilter.inProgress,
+                            onTap: () =>
+                                _selectFilter(_HomeTaskFilter.inProgress),
                           ),
                           _FilterChip(
                             label: 'Done',
@@ -282,13 +289,15 @@ class _HomeScreenState extends State<HomeScreen> {
     return tasks.where((task) {
       switch (_filter) {
         case _HomeTaskFilter.todo:
-          return !task.isCompleted;
+          return !task.isCompleted && !task.isInProgress;
         case _HomeTaskFilter.today:
           return task.isDueOn(now);
         case _HomeTaskFilter.upcoming:
           return !task.isCompleted &&
               task.dueAt != null &&
               !task.dueAt!.isBefore(tomorrow);
+        case _HomeTaskFilter.inProgress:
+          return task.isInProgress && !task.isCompleted;
         case _HomeTaskFilter.completed:
           return task.isCompleted;
       }
@@ -588,6 +597,7 @@ class _EmptyTasks extends StatelessWidget {
       _HomeTaskFilter.todo => 'You are all caught up.',
       _HomeTaskFilter.today => 'Nothing scheduled for today.',
       _HomeTaskFilter.upcoming => 'No upcoming tasks yet.',
+      _HomeTaskFilter.inProgress => 'No tasks are in progress.',
       _HomeTaskFilter.completed => 'Completed tasks will show up here.',
     };
     return Card(

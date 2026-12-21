@@ -4,6 +4,8 @@ enum TaskPriority { high, medium, low }
 
 enum TaskCategory { personal, work, study, shopping, health, other }
 
+enum TaskWorkflowStatus { pending, inProgress, completed }
+
 enum TaskRecurrence { none, daily, weekly, monthly, customWeekdays }
 
 extension TaskRecurrenceLabel on TaskRecurrence {
@@ -88,6 +90,8 @@ class TaskItem {
     required this.createdAt,
     required this.dueAt,
     required this.isCompleted,
+    this.isInProgress = false,
+    this.colorValue,
     this.completedAt,
     this.reminderAt,
     this.recurrence = TaskRecurrence.none,
@@ -97,6 +101,7 @@ class TaskItem {
     this.recurrenceSeriesId,
     this.reminderOffsetMinutes,
     this.subtasks = const [],
+    this.tags = const [],
   });
 
   final String id;
@@ -107,6 +112,8 @@ class TaskItem {
   final DateTime createdAt;
   final DateTime? dueAt;
   final bool isCompleted;
+  final bool isInProgress;
+  final int? colorValue;
   final DateTime? completedAt;
   final DateTime? reminderAt;
   final TaskRecurrence recurrence;
@@ -116,6 +123,7 @@ class TaskItem {
   final String? recurrenceSeriesId;
   final int? reminderOffsetMinutes;
   final List<SubtaskItem> subtasks;
+  final List<String> tags;
 
   int get completedSubtaskCount =>
       subtasks.where((subtask) => subtask.isCompleted).length;
@@ -130,6 +138,9 @@ class TaskItem {
     DateTime? dueAt,
     bool clearDueDate = false,
     bool? isCompleted,
+    bool? isInProgress,
+    int? colorValue,
+    bool clearColorValue = false,
     DateTime? completedAt,
     bool clearCompletedAt = false,
     DateTime? reminderAt,
@@ -145,6 +156,7 @@ class TaskItem {
     bool clearRecurrenceSeries = false,
     int? reminderOffsetMinutes,
     List<SubtaskItem>? subtasks,
+    List<String>? tags,
   }) => TaskItem(
     id: id,
     title: title ?? this.title,
@@ -154,6 +166,10 @@ class TaskItem {
     createdAt: createdAt,
     dueAt: clearDueDate ? null : dueAt ?? this.dueAt,
     isCompleted: isCompleted ?? this.isCompleted,
+    isInProgress: isCompleted == true
+        ? false
+        : isInProgress ?? this.isInProgress,
+    colorValue: clearColorValue ? null : colorValue ?? this.colorValue,
     completedAt: clearCompletedAt ? null : completedAt ?? this.completedAt,
     reminderAt: clearReminder ? null : reminderAt ?? this.reminderAt,
     recurrence: recurrence ?? this.recurrence,
@@ -171,10 +187,16 @@ class TaskItem {
         ? null
         : reminderOffsetMinutes ?? this.reminderOffsetMinutes,
     subtasks: subtasks ?? this.subtasks,
+    tags: List.unmodifiable(tags ?? this.tags),
   );
 
   bool get isOverdue =>
       !isCompleted && dueAt != null && dueAt!.isBefore(DateTime.now());
+  TaskWorkflowStatus get status => isCompleted
+      ? TaskWorkflowStatus.completed
+      : isInProgress
+      ? TaskWorkflowStatus.inProgress
+      : TaskWorkflowStatus.pending;
 
   bool isDueOn(DateTime date) =>
       dueAt != null &&
@@ -191,6 +213,8 @@ class TaskItem {
     'createdAt': createdAt.toIso8601String(),
     'dueAt': dueAt?.toIso8601String(),
     'isCompleted': isCompleted,
+    'isInProgress': isInProgress,
+    'colorValue': colorValue,
     'completedAt': completedAt?.toIso8601String(),
     'reminderAt': reminderAt?.toIso8601String(),
     'recurrence': recurrence.name,
@@ -200,6 +224,7 @@ class TaskItem {
     'recurrenceSeriesId': recurrenceSeriesId,
     'reminderOffsetMinutes': reminderOffsetMinutes,
     'subtasks': subtasks.map((subtask) => subtask.toJson()).toList(),
+    'tags': tags,
   };
 
   factory TaskItem.fromJson(Map<String, dynamic> json) => TaskItem(
@@ -219,6 +244,10 @@ class TaskItem {
         ? null
         : DateTime.parse(json['dueAt'] as String),
     isCompleted: json['isCompleted'] as bool? ?? false,
+    isInProgress: (json['isCompleted'] as bool? ?? false)
+        ? false
+        : json['isInProgress'] as bool? ?? false,
+    colorValue: json['colorValue'] as int?,
     completedAt: json['completedAt'] == null
         ? null
         : DateTime.parse(json['completedAt'] as String),
@@ -247,6 +276,14 @@ class TaskItem {
         (json['subtasks'] as List<dynamic>?)
             ?.whereType<Map<String, dynamic>>()
             .map(SubtaskItem.fromJson)
+            .toList() ??
+        const [],
+    tags:
+        (json['tags'] as List<dynamic>?)
+            ?.whereType<String>()
+            .map((tag) => tag.trim())
+            .where((tag) => tag.isNotEmpty)
+            .toSet()
             .toList() ??
         const [],
   );
